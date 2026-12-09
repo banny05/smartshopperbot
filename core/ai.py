@@ -12,6 +12,7 @@ def _model():
 
 
 _galat = ""
+_akhir = ""
 
 
 def galat_terakhir():
@@ -25,7 +26,7 @@ def tersedia():
 
 
 def _panggil(prompt, cari_web=False, token=900):
-    global _galat
+    global _galat, _akhir
     kunci = ambil_rahasia("GEMINI_API_KEY")
     if not kunci:
         _galat = "GEMINI_API_KEY tidak terbaca"
@@ -38,6 +39,7 @@ def _panggil(prompt, cari_web=False, token=900):
     try:
         with urllib.request.urlopen(req, timeout=40) as r:
             data = json.load(r)
+        _akhir = data["candidates"][0].get("finishReason", "")
         bagian = data["candidates"][0]["content"]["parts"]
         _galat = ""
         return "".join(p.get("text", "") for p in bagian)
@@ -66,12 +68,21 @@ def _json(teks):
         return None
 
 
+def _json_lapor(teks):
+    """Seperti _json, tetapi mencatat alasannya bila balasan tidak bisa dibaca (misalnya terpotong)."""
+    global _galat
+    d = _json(teks)
+    if d is None and not _galat:
+        _galat = f"balasan tidak bisa dibaca (finishReason={_akhir or '?'}): {(teks or '')[:120]!r}"
+    return d
+
+
 def analisis_status(status, prioritas, kota):
     """Daftar nama kebutuhan pokok yang relevan, atau None."""
     p = (f"Seorang {status} di {kota or 'Indonesia'} dengan prioritas kebutuhan (berurutan): {', '.join(prioritas)}. "
          "Sebutkan 6 sampai 10 kebutuhan pokok rutin atau penting dalam bahasa Indonesia. "
          "Jawab hanya JSON array berisi string nama barang/jasa singkat, tanpa teks lain.")
-    d = _json(_panggil(p))
+    d = _json_lapor(_panggil(p, token=4096))
     return [str(x) for x in d][:10] if isinstance(d, list) else None
 
 
@@ -123,7 +134,7 @@ def cari_harga(daftar_nama, status, kota):
     p_est = (f"Perkirakan harga satuan wajar di {kota or 'Indonesia'} (rupiah) untuk daftar berikut, memakai {konteks} "
              f"untuk seorang {status}: {daftar}. Ini perkiraan, bukan harga pasti. " + format_jawab)
     for pakai_web, prompt, label in ((True, p_web, "AI (Google Search)"), (False, p_est, "AI (perkiraan)")):
-        hasil = _baca_harga(_json(_panggil(prompt, cari_web=pakai_web, token=1200)), daftar_nama)
+        hasil = _baca_harga(_json_lapor(_panggil(prompt, cari_web=pakai_web, token=4096)), daftar_nama)
         if hasil:
             _sumber_harga = label
             return hasil
@@ -144,4 +155,4 @@ def saran(ringkasan):
          "### Tips hemat dan ramah lingkungan\n(1-2 tips spesifik untuk barang di daftar)\n"
          "Jangan mengarang harga baru, jangan menyalahkan pengguna, dan jangan memakai kalimat umum yang tidak terkait datanya.\n\n"
          "DATA:\n" + ringkasan)
-    return _panggil(p, token=900)
+    return _panggil(p, token=4096)

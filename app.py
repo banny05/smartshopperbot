@@ -1,8 +1,8 @@
-import csv, io
+import csv, io, os
 import pandas as pd
 import streamlit as st
 
-from core import ai, alokasi, barang, inferensi, pengetahuan, saran as modul_saran
+from core import ai, alokasi, barang, inferensi, saran as modul_saran
 from core.katalog import DEMO_PRIORITAS, PRIORITAS, STATUS_LIST
 from core.struktur_data import Tumpukan
 from core.util import PERIODE_HARI, biaya_periode, format_titik, muat_env, parse_nominal, rp
@@ -64,6 +64,11 @@ def daftar_barang(df):
 
 st.title("🛍️ SmartShopper Bot")
 st.caption("Atur uang sesuai statusmu: kebutuhan dulu, tabungan terjaga, keinginan tetap dapat tempat.")
+# Baris status AI (untuk memeriksa koneksi; boleh dihapus sebelum merekam video)
+if ai.tersedia():
+    st.caption(f"🤖 AI aktif, model: {ai._model()}")
+else:
+    st.caption(f"🤖 AI TIDAK aktif: kunci tidak terbaca. Folder kerja: {os.getcwd()} | file .env ada: {os.path.exists('.env')}")
 if not ai.tersedia():
     st.info("Mode demo: analisis, harga, dan saran memakai katalog dan aturan bawaan.", icon="ℹ️")
 st.progress(S.langkah / TOTAL_LANGKAH, text=f"Langkah {S.langkah} dari {TOTAL_LANGKAH}")
@@ -197,8 +202,6 @@ elif S.langkah == 3:
     c1, c2 = st.columns(2)
     c1.button("Kembali", on_click=ke, args=(2,))
     c2.button("Lanjut", type="primary", on_click=ke, args=(4,), disabled=not df_valid(S.cur))
-    with st.expander("Peta pengetahuan (jaringan semantik)"):
-        st.graphviz_chart(pengetahuan.jaringan_semantik_dot(S.status, S.prioritas))
 
 # ============================================================ 4. Pembagian
 elif S.langkah == 4:
@@ -275,10 +278,6 @@ else:
                                 "Dana": rp(x["dana"]), "Status": ikon[x["status"]]} for x in hasil]), hide_index=True)
     if any(not x["dikenali"] for x in hasil):
         st.caption("ℹ️ Barang yang tidak dikenali dianggap kebutuhan. Ubah kolom Kategori di langkah 3 bila keliru.")
-    with st.expander("Mengapa keputusannya begitu? (jejak aturan)"):
-        for x in hasil:
-            st.markdown(f"**{x['nama']}**: " + " → ".join(x["jejak"]))
-        st.caption("K = klasifikasi, S = skor, U = koreksi pengguna. Alokasi: greedy dengan priority queue (skor tertinggi dulu).")
 
     st.markdown("#### Proyeksi tabungan")
     satuan, kelipatan = {"Bulan": ("bulan", [1, 3, 6, 12]), "Minggu": ("minggu", [4, 12, 26, 52]),
